@@ -27,26 +27,47 @@
 .avatar.lg{width:56px;height:56px;font-size:1.2rem}
 
 /* hero */
-.hero{padding:clamp(24px,4vw,52px) 0 clamp(28px,4vw,48px)}
-.twin{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:clamp(12px,2.5vw,28px)}
-.face{min-width:0;background:var(--surface);border-radius:18px;padding:clamp(18px,3vw,32px);display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow)}
+.hero{position:relative;isolation:isolate;overflow:hidden;padding:clamp(28px,4.5vw,60px) 0 clamp(30px,4.5vw,54px);
+  /* the hero is the logo's own stage: black and gold in every theme */
+  --surface:rgba(30,29,22,.62);--ink:#F2E4C0;--ink-2:#DCCB9E;--muted:#A99C7E;--line:rgba(242,228,192,.14);--line-strong:rgba(242,228,192,.3);
+  --green:#D9A93C;--green-deep:#A5760F;--on-green:#120F06;--gold-soft:rgba(217,169,60,.2);
+  background:radial-gradient(60% 70% at 50% 38%,#2B2616 0%,#15140E 46%,#0C0C0A 78%) #0C0C0A;color:var(--ink)}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.55;
+  background:radial-gradient(1.5px 1.5px at 12% 22%,#E9C45A 50%,transparent 51%),radial-gradient(1px 1px at 27% 68%,#E9C45A 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 44% 12%,#D9A93C 50%,transparent 51%),radial-gradient(1px 1px at 63% 82%,#E9C45A 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 78% 28%,#D9A93C 50%,transparent 51%),radial-gradient(1px 1px at 90% 62%,#E9C45A 50%,transparent 51%),
+    radial-gradient(1px 1px at 6% 78%,#D9A93C 50%,transparent 51%),radial-gradient(1px 1px at 52% 92%,#E9C45A 50%,transparent 51%)}
+.twin{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:clamp(14px,3vw,40px)}
+.face{min-width:0;background:var(--surface);border:1px solid rgba(217,169,60,.28);border-radius:20px;padding:clamp(18px,3vw,32px);display:flex;flex-direction:column;gap:12px;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 24px 50px -28px rgba(0,0,0,.9),inset 0 1px 0 rgba(242,228,192,.08)}
 .face.left{text-align:right;align-items:flex-end}
-.face h1,.face h2{font-size:clamp(1.5rem,3vw,2.2rem)}
+.face .eyebrow{color:var(--gold)}
+.face h1,.face h2{font-size:clamp(1.5rem,3vw,2.2rem);color:var(--cream)}
 .face p{color:var(--ink-2);max-width:32ch}
 .face .meta{margin-top:auto;display:flex;flex-direction:column;gap:12px}
 .face.left .meta{align-items:flex-end}
 .face.right .meta{align-items:flex-start}
+.hero .btn.gold{background:transparent;color:var(--gold-bright);border-color:var(--gold)}
+.hero .btn.gold:hover{background:rgba(217,169,60,.16)}
 .slot-note{font-size:.9rem;color:var(--muted)}
 .slot-note strong{color:var(--ink)}
 .centre{display:grid;place-items:center;padding:0 4px;min-width:0}
-.logo{width:clamp(200px,24vw,380px);height:auto;border-radius:50%;box-shadow:var(--shadow-lift);display:block}
-.centre{position:relative}
-.centre::after{content:"";position:absolute;inset:-16px;border-radius:50%;border:1.5px solid var(--gold);opacity:.4;pointer-events:none}
-.tagline{font-family:var(--f-tag);font-style:italic;font-weight:900;font-size:clamp(1.4rem,3.4vw,2.4rem);text-align:center;margin-top:clamp(18px,3vw,30px);
-  background:linear-gradient(100deg,var(--gold-deep),var(--gold-bright) 45%,var(--gold-deep));-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 2px 3px var(--tag-shadow))}
+/* the badge: the artwork exactly as drawn, inside its own gold ring */
+.badge{position:relative;display:grid;place-items:center;width:clamp(220px,27vw,400px);aspect-ratio:1;border-radius:50%}
+.badge::before{content:"";position:absolute;inset:-22%;border-radius:50%;z-index:-1;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(217,169,60,.34),rgba(217,169,60,.1) 55%,transparent 72%)}
+.badge::after{content:"";position:absolute;inset:-12px;border-radius:50%;pointer-events:none;padding:1.5px;
+  background:conic-gradient(from 0deg,rgba(233,196,90,.95),rgba(169,121,31,.15) 22%,rgba(233,196,90,.75) 50%,rgba(169,121,31,.15) 78%,rgba(233,196,90,.95));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+  animation:ring-turn 28s linear infinite}
+@keyframes ring-turn{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.badge::after{animation:none}}
+.logo{width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:50%;display:block;
+  box-shadow:0 0 0 1px rgba(233,196,90,.55),0 30px 60px -26px #000}
+.tagline{font-family:var(--f-tag);font-style:italic;font-weight:900;font-size:clamp(1.4rem,3.4vw,2.4rem);text-align:center;margin-top:clamp(22px,3.4vw,38px);letter-spacing:.01em;
+  background:linear-gradient(100deg,#B98A2A,#F3D77E 45%,#C9992F 70%,#F0CF6C);-webkit-background-clip:text;background-clip:text;color:transparent}
 .offers{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:18px}
-.offer-chip{background:var(--gold-soft);border-radius:999px;padding:.5em 1.1em;font-weight:600;font-size:.9rem}
+.offer-chip{background:var(--gold-soft);color:var(--cream);border:1px solid rgba(217,169,60,.35);border-radius:999px;padding:.5em 1.1em;font-weight:600;font-size:.9rem}
 
 /* sections */
 .block{padding:clamp(40px,6vw,72px) 0;border-top:1px solid var(--line)}
@@ -80,8 +101,9 @@
 .p-art{aspect-ratio:5/4;background:var(--surface-2);display:grid;place-items:center;position:relative}
 .p-art svg{width:42%;height:auto}
 .p-art img{width:100%;height:100%;object-fit:cover}
-.p-badge{position:absolute;top:10px;left:10px;font-size:.74rem;font-weight:700;padding:.2em .6em;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
-.p-badge.out{background:var(--bad-bg);color:var(--bad)}
+.p-badge{position:absolute;top:10px;left:10px;font-size:.74rem;font-weight:700;padding:.25em .7em;border-radius:999px;background:rgba(12,12,10,.86);color:#E9C45A;border:1px solid rgba(217,169,60,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.p-badge.out{color:#F2E4C0;border-color:rgba(242,228,192,.4)}
+.p-card:has(.p-badge.out) .p-art img{filter:grayscale(.55) brightness(.9)}
 .p-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
 .p-cat{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
 .p-name{font-family:var(--f-display);font-size:1.1rem;line-height:1.2}
@@ -200,7 +222,7 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-
   .hero{padding:16px 0 24px}
   .twin{grid-template-columns:1fr 1fr;gap:10px}
   .centre{grid-column:1/-1;order:-1}
-  .logo{width:min(300px,78vw)}
+  .badge{width:min(300px,78vw)}
   .face{padding:14px 13px;border-radius:14px;gap:6px}
   .face h1,.face h2{font-size:1.15rem;line-height:1.14}
   .face p{display:none}
@@ -246,8 +268,9 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-
   .hero { padding: 10px 0 18px; }
   .twin { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .centre { grid-column: 1 / -1; order: -1; }
-  .logo { width: min(190px, 52vw); border-radius: 50%; }
-  .centre::after { inset: -8px; }
+  .badge { width: min(218px, 58vw); margin: 6px 0 10px; }
+  .badge::after { inset: -8px; }
+  .twin { align-items: stretch; }
 
   .face { padding: 11px 11px 12px; border-radius: 14px; gap: 5px; }
   .face .eyebrow { font-size: .6rem; letter-spacing: .1em; }
@@ -263,7 +286,8 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-
   .block { padding: 26px 0; }
   .sec-head { margin-bottom: 14px; gap: 10px; }
   .sec-head h2 { font-size: clamp(1.5rem, 7vw, 1.9rem); letter-spacing: -.01em; }
-  .face h1, .face h2, .sec-head h2, .visit h2 { color: var(--gold-bright); }
+  .face h1, .face h2 { color: var(--gold-bright); }
+  .sec-head h2, .visit h2 { color: color-mix(in srgb, var(--gold-deep) 80%, var(--ink)); }
   .panel h3, .steps-grid h3 { color: var(--ink); }
   .sec-head h2::after { width: 40px; height: 2.5px; margin-top: 7px; }
   .sec-head p { font-size: .86rem; line-height: 1.45; }
@@ -346,6 +370,6 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-
   .brand span { font-size: .82rem; }
   .grid, .work-grid { grid-template-columns: minmax(0, 1fr); }
   .twin { grid-template-columns: minmax(0, 1fr); }
-  .logo { width: min(170px, 60vw); }
+  .badge { width: min(170px, 60vw); }
   .slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

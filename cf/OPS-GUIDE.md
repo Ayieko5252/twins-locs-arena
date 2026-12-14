@@ -207,6 +207,35 @@ month and check the profit looks right.
 
 ---
 
+## 9a. Product photos: put your own shelf on the shop
+
+The eight products in the shop currently show stand-in photographs. They are
+real photographs of the same kind of item (an amber spray bottle, a pump bottle,
+a jar of gel and so on), free to use under the Pexels licence, with no other
+brand's label showing, and no people in any of them, only the items. They are
+**not** pictures of your own stock. Copies sit in
+`cf/stock-photos/`.
+
+Replace each one with a photo of the real product as soon as you can:
+
+1. Photograph the product in daylight against a plain wall or table. Hold the
+   phone square on, and fill the frame.
+2. Sign in on the front page and open the Operations Hub.
+3. Open **Services & products**, then tap the product.
+4. Choose your photo (JPG or PNG, under 3 MB) and save.
+5. Open the shop on your phone and check the card.
+
+| Product | Stand-in photo (Pexels photo number) |
+| --- | --- |
+| Rosewater & Aloe Loc Spritz | 15766704 |
+| Residue-Free Clarifying Shampoo | 7797117 |
+| Aloe Locking Gel | 6815653 |
+| Jamaican Black Castor Oil | 7797108 |
+| Gold Loc Cuffs | 1331704 |
+| Satin-Lined Loc Sock | 7897136 |
+| Interlocking Tool Set | 37850459 |
+| At-Home Loc Detox Kit | 41310011 |
+
 ## 10. If something goes wrong
 
 | What you see | What to do |
