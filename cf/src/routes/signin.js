@@ -9,7 +9,7 @@
 // the staff account, which is the stricter one.
 
 import { audit, getSettings } from "../lib/db.js";
-import { sendCustomerMail, sendStaffMail } from "../lib/notify.js";
+import { emailReady, sendCustomerMail, sendStaffMail } from "../lib/notify.js";
 import { publicStaff, staffEmail } from "./staff.js";
 import { publicMe } from "./customer.js";
 import {
@@ -100,6 +100,18 @@ export async function signinRoutes(parts, request, env, ctx) {
     const typed = str(body.who ?? body.email, 160).trim();
     const origin = new URL(request.url).origin;
 
+    // With no mail service connected a link would go nowhere, so say so plainly.
+    // The answer is the same for every name typed, so it reveals nobody's account.
+    if (!emailReady(env)) {
+      const settings = await getSettings(env.DB).catch(() => ({}));
+      const phone = settings.phone || env.SUPPORT_PHONE_1 || "the salon";
+      return json({
+        ok: true,
+        emailOff: true,
+        message: `Reset emails aren’t switched on yet. Call or WhatsApp us on ${phone} and we’ll reset it for you. Staff: management can set you a temporary password in the Operations Hub.`,
+      });
+    }
+
     const staffAddress = await staffEmail(env, typed);
     const staff = staffAddress
       ? await env.DB.prepare("SELECT * FROM employees WHERE email = ?1 AND status = 'active'").bind(staffAddress).first()
@@ -107,7 +119,7 @@ export async function signinRoutes(parts, request, env, ctx) {
 
     if (staff) {
       const token = await issueToken(env.DB, { kind: "reset", subjectType: "staff", subjectId: staff.id, minutes: 30 });
-      ctx?.waitUntil?.(sendStaffMail(env, {
+      const sending = sendStaffMail(env, {
         to: staff.email,
         subject: "Reset your Twins Locs Arena password",
         heading: "Set a new password",
@@ -116,7 +128,8 @@ export async function signinRoutes(parts, request, env, ctx) {
           "This link works once and expires in 30 minutes. If this wasn’t you, tell management: your account may be targeted.",
         ],
         action: { label: "Choose a new password", url: `${origin}/staff-reset?token=${token}` },
-      }));
+      });
+      ctx?.waitUntil?.(sending.then((result) => audit(env.DB, { actor: { type: "staff", id: staff.id, name: staff.name }, action: "staff.reset_email", detail: result })).catch(() => {}));
       await audit(env.DB, { actor: { type: "staff", id: staff.id, name: staff.name }, action: "staff.reset_requested" });
       return json({ ok: true, message: "If that account exists, a reset link is on its way." });
     }
@@ -129,7 +142,7 @@ export async function signinRoutes(parts, request, env, ctx) {
     if (customer) {
       const token = await issueToken(env.DB, { kind: "reset", subjectType: "customer", subjectId: customer.id, minutes: 60 });
       const settings = await getSettings(env.DB).catch(() => ({}));
-      ctx?.waitUntil?.(sendCustomerMail(env, {
+      const sending = sendCustomerMail(env, {
         to: customer.email,
         subject: `Reset your ${settings.name || "Twins Locs Arena"} password`,
         heading: "Set a new password",
@@ -138,11 +151,12 @@ export async function signinRoutes(parts, request, env, ctx) {
           "This link works once and expires in an hour. If this wasn’t you, you can ignore this message.",
         ],
         action: { label: "Choose a new password", url: `${origin}/reset?token=${token}` },
-      }));
+      });
+      ctx?.waitUntil?.(sending.then((result) => audit(env.DB, { actor: { type: "customer", id: customer.id, name: customer.name }, action: "client.reset_email", detail: result })).catch(() => {}));
     }
 
     // The same answer either way, so nobody can use this to discover who holds an account.
-    return json({ ok: true, message: "If that account exists, a reset link is on its way." });
+    return json({ ok: true, message: "If that account exists, a reset link is on its way. It usually arrives within a minute: check Spam too." });
   }
 
   return null;

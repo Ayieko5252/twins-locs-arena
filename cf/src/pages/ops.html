@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Operations Hub · Twins Locs Arena</title>
-<link rel="icon" href="/mark.png" type="image/png">
+<link rel="icon" href="/icons/icon-48.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -78,7 +78,7 @@
 <body>
 <div class="hub">
   <aside class="side">
-    <span class="brand"><img src="/mark.png" alt="" width="30" height="30" style="border-radius:50%"> Twins Locs Arena <small>Hub</small></span>
+    <span class="brand"><img src="/mark.webp" alt="" width="30" height="30" style="border-radius:50%"> Twins Locs Arena <small>Hub</small></span>
     <div class="who" id="who"></div>
     <nav class="navlist" id="nav" aria-label="Sections"></nav>
     <div class="side-foot">
@@ -193,7 +193,8 @@ const fileToDataUrl = (file, max = 1100) => new Promise((res, rej) => {
       const c = document.createElement("canvas");
       c.width = Math.round(im.width * scale); c.height = Math.round(im.height * scale);
       c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-      res(c.toDataURL("image/jpeg", 0.82));
+      const webp = c.toDataURL("image/webp", 0.8);
+      res(webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/jpeg", 0.82));
     };
     im.src = r.result;
   };

@@ -57,7 +57,7 @@ function art(kind) {
   };
   return `<svg viewBox="0 0 100 110" aria-hidden="true">${a[kind] || a.jar}</svg>`;
 }
-const pic = (p) => (p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" width="300" height="240">` : art(p.kind));
+const pic = (p, i = 9) => (p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="${i < 4 ? "eager" : "lazy"}" decoding="async" width="300" height="300">` : art(p.kind));
 const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 const avatar = (p, size = "") => (p?.picture ? `<img class="avatar ${size}" src="${esc(p.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar ${size}" aria-hidden="true">${esc(initials(p?.name))}</span>`);
 const userIcon = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
@@ -139,9 +139,9 @@ function renderAll() {
   const shopCat = S.shopCat || "All";
   const pcats = ["All", ...new Set(S.products.map((p) => p.cat))];
   $("#shopFilters").innerHTML = pcats.map((c) => `<button class="chip" data-shop-cat="${esc(c)}" aria-pressed="${c === shopCat}">${esc(c)}</button>`).join("");
-  $("#products").innerHTML = S.products.filter((p) => shopCat === "All" || p.cat === shopCat).map((p) => `
+  $("#products").innerHTML = S.products.filter((p) => shopCat === "All" || p.cat === shopCat).map((p, i) => `
     <article class="p-card">
-      <div class="p-art">${pic(p)}${p.stock === 0 ? '<span class="p-badge out">Sold out</span>' : p.stock <= 5 ? `<span class="p-badge">Only ${p.stock} left</span>` : ""}</div>
+      <div class="p-art">${pic(p, i)}${p.stock === 0 ? '<span class="p-badge out">Sold out</span>' : p.stock <= 5 ? `<span class="p-badge">Only ${p.stock} left</span>` : ""}</div>
       <div class="p-body">
         <span class="p-cat">${esc(p.cat)}</span>
         <h3 class="p-name">${esc(p.name)}</h3>
@@ -533,14 +533,16 @@ document.addEventListener("submit", async (e) => {
   if (f.id === "acctForm") {
     const err = $("#aErr");
     err.hidden = true;
+    err.classList.remove("ok-note");
     const email = $("#aEmail").value.trim();
     try {
       if (acctTab === "forgot") {
         const r = await busy(btn, "Sending…", () => api("signin/forgot", { method: "POST", body: { who: email } }));
-        toast(r.message);
-        acctTab = "signin";
-        needCode = false;
-        return renderAccount();
+        err.textContent = r.message;
+        err.classList.add("ok-note");
+        err.hidden = false;
+        if (!r.emailOff) toast("Reset link sent. Check your inbox.");
+        return;
       }
 
       if (acctTab === "signup") {

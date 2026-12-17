@@ -103,6 +103,42 @@ Three addresses are already used by the site: `support@`, `bookings@` and
 
 ---
 
+## 3a. Password reset emails (Resend, free)
+
+Reset links, booking confirmations and reminders are sent by **Resend**. The
+free plan covers 3,000 emails a month (100 a day), far more than the salon needs.
+Until it is connected, the "Forgot password" button tells people to call or
+WhatsApp the salon instead, and the hub's Security page shows a warning.
+
+1. Go to **resend.com** and sign up with your own email and password.
+2. Open **Domains**, click **Add domain**, type `twinslocsarena.com`, region
+   **Ireland (eu-west-1)** (closest to Kenya).
+3. Choose **Auto configure** with Cloudflare and approve, or add the three records
+   Resend lists by hand in Cloudflare DNS (all **DNS only**):
+   - `send` MX `feedback-smtp.eu-west-1.amazonses.com` priority 10
+   - `send` TXT `v=spf1 include:amazonses.com ~all`
+   - `resend._domainkey` TXT (the long key Resend shows)
+   These sit on `send.` and `resend._domainkey`, so they never clash with the
+   Zoho mailboxes in section 3.
+4. Wait until Resend shows the domain as **Verified** (usually a few minutes).
+5. Open **API Keys**, click **Create API key**, name it `website`, permission
+   **Sending access**, domain `twinslocsarena.com`. Copy the key. It is shown once.
+6. On your computer, in the `cf` folder, run this and paste the key when asked:
+   `npx wrangler secret put RESEND_API_KEY`
+7. Test it: on the website press **Sign in**, then **Forgot password**, and type
+   your own email. The email should arrive within a minute. Check Spam the first time.
+
+Emails come from `no-reply@twinslocsarena.com`, and replies go to
+`support@twinslocsarena.com`. Every reset email is written in the hub's audit
+log as `sent` or `failed`, so you can see whether one went out.
+
+The code can also send through Cloudflare's own Email Service instead (no key,
+but it needs the Workers Paid plan to reach customers). If you ever move to it,
+add a `[[send_email]]` binding named `EMAIL` in `wrangler.toml`; it is used first
+and Resend becomes the backup.
+
+---
+
 ## 4. Turn on booking alerts
 
 Bookings always appear in the hub. These two settings also push them to you.
@@ -210,7 +246,7 @@ month and check the profit looks right.
 ## 9a. Product photos: put your own shelf on the shop
 
 The eight products in the shop currently show stand-in photographs. They are
-real photographs of the same kind of item (an amber spray bottle, a pump bottle,
+real photographs of the same kind of item, stored as small WebP files, (an amber spray bottle, a pump bottle,
 a jar of gel and so on), free to use under the Pexels licence, with no other
 brand's label showing, and no people in any of them, only the items. They are
 **not** pictures of your own stock. Copies sit in

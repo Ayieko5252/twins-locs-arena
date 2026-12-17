@@ -46,6 +46,8 @@ SUPPORT_PHONE_2 = "+254 741 569288"
 SUPPORT_EMAIL = "support@twinslocsarena.com"
 SALES_EMAIL = "sales@twinslocsarena.com"
 BOOKINGS_EMAIL = "bookings@twinslocsarena.com"
+# Who emails appear to come from. The domain must be verified in Resend.
+NOTIFY_FROM = "Twins Locs Arena <no-reply@twinslocsarena.com>"
 
 # Secrets (set with: wrangler secret put NAME) - never in this file:
 #   SESSION_SECRET      signing key for cookies and tokens

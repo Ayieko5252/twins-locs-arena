@@ -308,3 +308,61 @@ test("an account that is not active cannot sign in", async () => {
   assert.equal(res.status, 401);
   assert.equal(ran(db, "INSERT INTO sessions").length, 0);
 });
+
+/* ---------------------------------------------------------------- password reset mail */
+const forgot = (env, who, waits) => signinRoutes(["signin", "forgot"], new Request("https://www.twinslocsarena.com/api/signin/forgot", {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ who }),
+}), env, { waitUntil: (p) => waits.push(p) });
+
+test("a reset link is handed to the mail service at once, with a working link", async () => {
+  const sent = [];
+  const db = fakeDb({ rows: {
+    "FROM settings": [],
+    "FROM employees WHERE email": () => null,
+    "FROM customers WHERE email": (args) => (args[0] === "mary@example.com" ? { id: "cus_1", name: "Mary", email: args[0] } : null),
+  } });
+  const waits = [];
+  const env = { DB: db, EMAIL: { send: async (m) => { sent.push(m); return { messageId: "m1" }; } } };
+
+  const res = await (await forgot(env, "mary@example.com", waits)).json();
+  await Promise.all(waits);
+  assert.equal(res.ok, true);
+  assert.equal(sent.length, 1, "one email, sent during the request");
+  assert.deepEqual(sent[0].to, ["mary@example.com"]);
+  assert.match(sent[0].text, /https:\/\/www\.twinslocsarena\.com\/reset\?token=\S+/, "the link is in the plain text");
+  assert.match(sent[0].html, /\/reset\?token=/, "and behind the button");
+  assert.equal(sent[0].from, "no-reply@twinslocsarena.com");
+  assert.equal(ran(db, "INSERT INTO audit_log").length >= 1, true, "the delivery result is written down");
+});
+
+test("with no mail service the reset answer says so, for every name alike", async () => {
+  const db = fakeDb({ rows: {
+    "FROM settings": [],
+    "FROM employees WHERE email": () => null,
+    "FROM customers WHERE email": (args) => (args[0] === "mary@example.com" ? { id: "cus_1", name: "Mary", email: args[0] } : null),
+  } });
+  const known = await (await forgot({ DB: db }, "mary@example.com", [])).json();
+  const unknown = await (await forgot({ DB: db }, "nobody@example.com", [])).json();
+  assert.equal(known.emailOff, true);
+  assert.equal(known.message, unknown.message, "it reveals nobody's account");
+});
+
+test("if the first mail service fails, the second one carries the link", async () => {
+  const db = fakeDb({ rows: {
+    "FROM settings": [],
+    "FROM employees WHERE email": () => null,
+    "FROM customers WHERE email": (args) => ({ id: "cus_1", name: "Mary", email: args[0] }),
+  } });
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push([String(url), JSON.parse(init.body)]); return new Response("{}", { status: 200 }); };
+  try {
+    const waits = [];
+    const env = { DB: db, RESEND_API_KEY: "test", EMAIL: { send: async () => { throw Object.assign(new Error("not set up"), { code: "E_SENDER_DOMAIN_NOT_AVAILABLE" }); } } };
+    await forgot(env, "mary@example.com", waits);
+    await Promise.all(waits);
+  } finally { globalThis.fetch = realFetch; }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "https://api.resend.com/emails");
+  assert.match(calls[0][1].text, /\/reset\?token=/);
+});

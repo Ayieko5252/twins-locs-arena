@@ -3,9 +3,15 @@
 
 import { esc, money } from "./util.js";
 
+// Two ways to send, whichever is switched on: Cloudflare's own email service
+// (a [[send_email]] binding called EMAIL, no key needed) or Resend (RESEND_API_KEY).
+// Password resets and client mail need only one of them; salon alerts also need an inbox to send to.
+const cloudflareMail = (env) => Boolean(env.EMAIL && typeof env.EMAIL.send === "function");
+export const emailReady = (env) => cloudflareMail(env) || Boolean(env.RESEND_API_KEY);
+
 export const channels = (env) => ({
   whatsapp: Boolean(env.CALLMEBOT_PHONE && env.CALLMEBOT_APIKEY),
-  email: Boolean(env.RESEND_API_KEY && (env.NOTIFY_EMAIL || env.SUPPORT_EMAIL)),
+  email: Boolean(emailReady(env) && (env.NOTIFY_EMAIL || env.SUPPORT_EMAIL)),
 });
 
 const fmtDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -42,24 +48,53 @@ const rowsHtml = (rows) => `<table style="width:100%;border-collapse:collapse;fo
   .map(([k, v]) => `<tr><td style="padding:7px 0;color:#7D5A40;width:38%;vertical-align:top;border-bottom:1px solid #E1C79B">${esc(k)}</td><td style="padding:7px 0;border-bottom:1px solid #E1C79B">${esc(v).replace(/\n/g, "<br>")}</td></tr>`)
   .join("")}</table>`;
 
+const senderAddress = (env) => {
+  const from = env.NOTIFY_FROM || "Twins Locs Arena <no-reply@twinslocsarena.com>";
+  return /<([^>]+)>/.exec(from)?.[1] || from;
+};
+
 async function sendEmail(env, { to, subject, html, text }) {
-  if (!env.RESEND_API_KEY) return "off";
+  if (!emailReady(env)) return "off";
   const recipients = (Array.isArray(to) ? to : String(to).split(",")).map((s) => String(s).trim()).filter(Boolean);
   if (!recipients.length) return "off";
-  try {
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: env.NOTIFY_FROM || "Twins Locs Arena <onboarding@resend.dev>", to: recipients, subject, html, text }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (r.ok) return "sent";
-    console.error("Email failed", r.status, (await r.text()).slice(0, 200));
-    return "failed";
-  } catch (e) {
-    console.error("Email failed", e);
-    return "failed";
+
+  if (cloudflareMail(env)) {
+    try {
+      await env.EMAIL.send({ to: recipients, from: senderAddress(env), subject, html, text });
+      return "sent";
+    } catch (e) {
+      console.error("Cloudflare email failed", e?.code || "", e?.message || e);
+      if (!env.RESEND_API_KEY) return "failed";
+    }
   }
+  return sendWithResend(env, { recipients, subject, html, text });
+}
+
+async function sendWithResend(env, { recipients, subject, html, text }) {
+  const payload = JSON.stringify({
+    from: env.NOTIFY_FROM || "Twins Locs Arena <no-reply@twinslocsarena.com>",
+    reply_to: env.SUPPORT_EMAIL || undefined,
+    to: recipients, subject, html, text,
+  });
+  // Sent the moment it is asked for. A busy or flaky mail service gets one more try a second later.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+        body: payload,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (r.ok) return "sent";
+      const why = (await r.text()).slice(0, 200);
+      console.error("Email failed", r.status, why);
+      if (r.status !== 429 && r.status < 500) return "failed";
+    } catch (e) {
+      console.error("Email failed", e);
+    }
+    if (attempt === 1) await new Promise((ok) => setTimeout(ok, 1000));
+  }
+  return "failed";
 }
 
 /* ---------------------------------------------------------------- salon alerts */

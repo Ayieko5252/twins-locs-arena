@@ -33,7 +33,7 @@ export default {
 
       // Files come from R2. Only shop photos are public: everything else needs a
       // signed-in staff member, and the nightly backups are never served here.
-      if (path.startsWith("/file/")) return serveStoredFile(decodeURIComponent(path.slice(6)), request, env);
+      if (path.startsWith("/file/")) return serveStoredFile(decodeURIComponent(path.slice(6)), request, env, ctx);
 
       if (path.startsWith(API_PREFIX)) {
         if (!sameOrigin(request)) return fail(403, "That request didn’t come from this site.");
@@ -90,9 +90,18 @@ export default {
    docs/      department documents, staff with documents.view
    receipts/  expense receipts, staff with expenses.view
    anything else (backups/) is never reachable over the web. */
-async function serveStoredFile(key, request, env) {
+async function serveStoredFile(key, request, env, ctx) {
   if (!key || key.includes("..")) return fail(404, "Not found");
-  if (key.startsWith("products/")) return serveFile(env.FILES, key);
+  if (key.startsWith("products/")) {
+    // Shop photos never change under the same name, so keep a copy at the edge
+    // nearest the shopper: the second visitor in Eldoret gets it from Nairobi, not storage.
+    const cache = typeof caches !== "undefined" ? caches.default : null;
+    const hit = cache && (await cache.match(request).catch(() => null));
+    if (hit) return hit;
+    const res = await serveFile(env.FILES, key);
+    if (cache && res.ok) ctx?.waitUntil?.(cache.put(request, res.clone()).catch(() => {}));
+    return res;
+  }
 
   // A client photo is only public once the client agreed and staff published it.
   if (key.startsWith("gallery/")) {

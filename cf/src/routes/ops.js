@@ -4,7 +4,7 @@
 import { audit, getSettings, saveSettings } from "../lib/db.js";
 import { cashBook, moveStock, postExpense, postJournal, postOrderSale, postServiceSale, postStockPurchase, profitAndLoss, salesLedger, stockValuation, trialBalance } from "../lib/books.js";
 import { DEPARTMENTS, can, requireCap, strip, stripAll } from "../lib/perms.js";
-import { channels, notifyTest } from "../lib/notify.js";
+import { emailReady, channels, notifyTest } from "../lib/notify.js";
 import { requireStaff } from "./staff.js";
 import {
   addDays, bad, fail, fileTypeAllowed, HttpError, int, isDate, json, money, newId, oneOf, phoneDigits, priceFromCost, putDataUrl,
@@ -719,6 +719,7 @@ function securityChecklist(env, settings, staffList) {
       note: withTwoStep ? `${withTwoStep} of ${staffList.length} accounts use it.` : "Nobody uses it yet. It is off by default.",
       fix: "Anyone can switch it on for their own account: Security → Turn on two-step verification." },
     { key: "temp_passwords", label: "No one still using a temporary password", ok: !staffList.some((s) => s.must_change && s.status === "active"), fix: "Ask them to sign in and set their own password." },
+    { key: "mail", label: "Password reset emails can be sent", ok: emailReady(env), fix: "Switch on email sending: see section 3a of the owner guide." },
     { key: "alerts", label: "Booking alerts connected", ok: channels(env).whatsapp || channels(env).email, fix: "Add the WhatsApp or email keys in the Cloudflare dashboard." },
     { key: "session_secret", label: "Server signing key set", ok: Boolean(env.SESSION_SECRET), fix: "Run: wrangler secret put SESSION_SECRET" },
     { key: "support_contacts", label: "Support phone and email shown to clients", ok: Boolean(settings.phone && settings.supportEmail), fix: "Fill them in on the Settings page." },

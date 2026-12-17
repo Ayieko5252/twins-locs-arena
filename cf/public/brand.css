@@ -72,6 +72,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .eyebrow{font-size:.74rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .hint{font-size:.84rem;color:var(--muted)}
 .err{font-size:.88rem;color:var(--bad);font-weight:600}
+.err.ok-note{color:var(--ink);font-weight:500;background:var(--gold-soft);border-left:3px solid var(--gold);padding:.6em .8em;border-radius:8px}
 .ok-text{color:var(--ok);font-weight:600}
 .wrap{max-width:1180px;margin:0 auto;padding:0 clamp(16px,4vw,40px)}
 .hp{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
