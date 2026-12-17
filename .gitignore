@@ -23,3 +23,7 @@ android/play-assets/*.apk
 android/play-assets/*.aab
 android/*.idsig
 android/app-release-unsigned-aligned.apk
+
+# Temporary staff passwords handed out in person. Never commit.
+cf/staff-temp-passwords.txt
+cf/admin-accounts.pdf
