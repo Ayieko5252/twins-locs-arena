@@ -9,6 +9,8 @@ import { capabilitiesFor, can, strip, sectionsFor } from "../src/lib/perms.js";
 import { toCents, fromCents, priceFromCost, marginAfterVat, email, phoneDigits, validPhone, isDate, addDays, oneOf, int, str } from "../src/lib/util.js";
 import { postJournal, moveStock, profitAndLoss } from "../src/lib/books.js";
 import { signinRoutes } from "../src/routes/signin.js";
+import { customerRoutes } from "../src/routes/customer.js";
+import { requireStaff } from "../src/routes/staff.js";
 import { fakeDb, ran } from "./fake-db.mjs";
 
 /* ---------------------------------------------------------------- passwords */
@@ -365,4 +367,56 @@ test("if the first mail service fails, the second one carries the link", async (
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], "https://api.resend.com/emails");
   assert.match(calls[0][1].text, /\/reset\?token=/);
+});
+
+/* ---------------------------------------------------------------- client accounts */
+const signup = (db, body) => customerRoutes(["account", "signup"], new Request("https://x.test/api/account/signup", {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+}), { DB: db }, { waitUntil() {} });
+
+test("signing up with the email of an existing Google account is refused, not merged", async () => {
+  const db = fakeDb({ rows: {
+    "FROM customers WHERE email": { id: "cus_g", password_hash: null, google_sub: "g-123" },
+  } });
+  const res = await signup(db, { name: "Someone Else", email: "mary@example.com", phone: "0712345678", password: "Rosewater88Spritz" }); // gitleaks:allow (test-only password)
+  assert.equal(res.status, 409);
+  assert.match((await res.json()).error, /Google/);
+  assert.equal(ran(db, "UPDATE customers").length, 0, "no password is put on the existing account");
+  assert.equal(ran(db, "INSERT INTO sessions").length, 0, "and nobody is signed in to it");
+  assert.equal(res.headers.get("Set-Cookie"), null);
+});
+
+test("a new sign-up does not claim guest bookings by an unproven phone or email", async () => {
+  const db = fakeDb({ rows: { "FROM customers WHERE email": null, "FROM customers WHERE id": { id: "cus_new", name: "New", email: "new@example.com" } } });
+  const res = await signup(db, { name: "New Client", email: "new@example.com", phone: "0712345678", password: "Rosewater88Spritz" }); // gitleaks:allow (test-only password)
+  assert.equal(res.status, 201);
+  assert.equal(ran(db, "INSERT INTO customers").length, 1);
+  assert.equal(db.calls.filter((c) => c.kind === "batch").length, 0, "no past visits linked at sign-up");
+});
+
+test("the client portal never lists other people's visits by phone number", async () => {
+  const me = { id: "cus_1", name: "Mary", email: "mary@example.com", phone: "0712345678", email_verified: 0, password_hash: "x" };
+  const db = fakeDb({ rows: {
+    "FROM sessions WHERE id": { id: "s1", subject_type: "customer", subject_id: "cus_1", ua_hash: null },
+    "FROM customers WHERE id": me,
+    "FROM settings": [],
+  } });
+  const res = await customerRoutes(["me"], new Request("https://x.test/api/me", { headers: { cookie: "__Host-tla_user=abc" } }), { DB: db }, {});
+  assert.equal(res.status, 200);
+  const lists = db.calls.filter((c) => /FROM (bookings|orders)/.test(c.sql || ""));
+  assert.equal(lists.length, 2);
+  for (const q of lists) {
+    assert.ok(!/phone\s*=/.test(q.sql), "no match on phone");
+    assert.ok(!q.args.includes("0712345678"), "the phone number is not used to find records");
+    assert.ok(!q.args.includes("mary@example.com"), "an unverified email is not used either");
+  }
+});
+
+test("staff still on a temporary password are refused by the staff API", async () => {
+  const db = fakeDb({ rows: {
+    "FROM sessions WHERE id": { id: "s2", subject_type: "staff", subject_id: "emp_9", ua_hash: null, two_factor_ok: 0 },
+    "FROM employees WHERE id": { id: "emp_9", name: "New Starter", email: "new@twinslocsarena.com", department: "employee", role: "loctician", status: "active", must_change: 1, totp_enabled: 0 },
+  } });
+  const req = new Request("https://x.test/api/ops/dashboard", { headers: { cookie: "__Host-tla_staff=abc" } });
+  await assert.rejects(requireStaff(req, { DB: db }), (err) => err.status === 403 && /password/i.test(err.message));
 });
