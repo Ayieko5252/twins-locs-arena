@@ -378,7 +378,7 @@ test("signing up with the email of an existing Google account is refused, not me
   const db = fakeDb({ rows: {
     "FROM customers WHERE email": { id: "cus_g", password_hash: null, google_sub: "g-123" },
   } });
-  const res = await signup(db, { name: "Someone Else", email: "mary@example.com", phone: "0712345678", password: "Rosewater88Spritz" });
+  const res = await signup(db, { name: "Someone Else", email: "mary@example.com", phone: "0712345678", password: "Rosewater88Spritz" }); // gitleaks:allow (test-only password)
   assert.equal(res.status, 409);
   assert.match((await res.json()).error, /Google/);
   assert.equal(ran(db, "UPDATE customers").length, 0, "no password is put on the existing account");
@@ -388,7 +388,7 @@ test("signing up with the email of an existing Google account is refused, not me
 
 test("a new sign-up does not claim guest bookings by an unproven phone or email", async () => {
   const db = fakeDb({ rows: { "FROM customers WHERE email": null, "FROM customers WHERE id": { id: "cus_new", name: "New", email: "new@example.com" } } });
-  const res = await signup(db, { name: "New Client", email: "new@example.com", phone: "0712345678", password: "Rosewater88Spritz" });
+  const res = await signup(db, { name: "New Client", email: "new@example.com", phone: "0712345678", password: "Rosewater88Spritz" }); // gitleaks:allow (test-only password)
   assert.equal(res.status, 201);
   assert.equal(ran(db, "INSERT INTO customers").length, 1);
   assert.equal(db.calls.filter((c) => c.kind === "batch").length, 0, "no past visits linked at sign-up");
