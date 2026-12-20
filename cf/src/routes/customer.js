@@ -45,21 +45,25 @@ export async function customerRoutes(parts, request, env, ctx) {
     const problem = passwordProblem(password, { email, name });
     if (problem) return fail(400, problem);
 
-    const existing = await env.DB.prepare("SELECT id, password_hash FROM customers WHERE email = ?1").bind(email).first();
-    if (existing?.password_hash) return fail(409, "There is already an account with that email. Sign in, or use ‘Forgot password’.");
+    // Any existing account with this email belongs to whoever owns the inbox.
+    // Signing up must never put a new password on it: nothing here proves the
+    // person typing owns that email, so it would hand them someone else's
+    // account (for example a client who signed in with Google). They can sign in
+    // with Google, or use 'Forgot password', which emails a link to the owner.
+    const existing = await env.DB.prepare("SELECT id, password_hash, google_sub FROM customers WHERE email = ?1").bind(email).first();
+    if (existing) {
+      return fail(409, existing.google_sub && !existing.password_hash
+        ? "There is already an account with that email. Sign in with Google, or use ‘Forgot password’ to set a password."
+        : "There is already an account with that email. Sign in, or use ‘Forgot password’.");
+    }
 
     const hash = await hashPassword(password);
-    let id = existing?.id;
-    if (existing) {
-      // They booked before, or used Google first: attach the password to that record.
-      await env.DB.prepare("UPDATE customers SET password_hash = ?2, name = COALESCE(NULLIF(name,''), ?3), phone = COALESCE(NULLIF(phone,''), ?4) WHERE id = ?1")
-        .bind(id, hash, name, phone).run();
-    } else {
-      id = newId("cus");
-      await env.DB.prepare("INSERT INTO customers (id, email, name, phone, password_hash, marketing_opt_in) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
-        .bind(id, email, name, phone, hash, bool(body.marketing ?? 1)).run();
-    }
-    await linkPastVisits(env, id, phone, email);
+    const id = newId("cus");
+    await env.DB.prepare("INSERT INTO customers (id, email, name, phone, password_hash, marketing_opt_in) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+      .bind(id, email, name, phone, hash, bool(body.marketing ?? 1)).run();
+    // Past guest bookings and orders are NOT attached here: neither the email nor
+    // the phone has been proven yet. They are attached by email once it is
+    // verified (Google sign-in, or a password reset link opened from the inbox).
     const { token, maxAge } = await createSession(env.DB, { subjectType: "customer", subjectId: id, request });
     await audit(env.DB, { actor: { type: "customer", id, name }, action: "customer.signup", target: id });
     const me = await env.DB.prepare("SELECT * FROM customers WHERE id = ?1").bind(id).first();
@@ -96,9 +100,19 @@ export async function customerRoutes(parts, request, env, ctx) {
     const email = cleanEmail(g.email);
     let customer = await env.DB.prepare("SELECT * FROM customers WHERE google_sub = ?1 OR (email = ?2 AND email <> '')").bind(g.sub, email).first();
     if (customer) {
+      // A password set at sign-up never proved the email. If Google now proves
+      // the inbox belongs to someone, that unproven password is dropped and its
+      // sessions ended, so whoever typed this email first cannot keep a way in.
+      // (The owner can set a password again with 'Forgot password'.)
+      if (customer.password_hash && !customer.email_verified && customer.google_sub !== g.sub) {
+        await env.DB.prepare("UPDATE customers SET password_hash = NULL WHERE id = ?1").bind(customer.id).run();
+        await destroySubjectSessions(env.DB, "customer", customer.id);
+      }
       await env.DB.prepare(`UPDATE customers SET google_sub = ?2, name = COALESCE(NULLIF(name,''), ?3), picture = ?4,
                             email = COALESCE(NULLIF(email,''), ?5), email_verified = 1, last_seen_at = datetime('now') WHERE id = ?1`)
         .bind(customer.id, g.sub, str(g.name, 80), safePicture(g.picture), email).run();
+      // Google has verified this email, so guest visits made with it are theirs.
+      await linkPastVisits(env, customer.id, "", email);
     } else {
       const id = newId("cus");
       await env.DB.prepare(`INSERT INTO customers (id, email, name, google_sub, picture, email_verified, last_seen_at)
@@ -144,7 +158,9 @@ export async function customerRoutes(parts, request, env, ctx) {
     if (!customer) return fail(400, "That account no longer exists.");
     const problem = passwordProblem(String(body.password || ""), { email: customer.email, name: customer.name });
     if (problem) return fail(400, problem);
-    await env.DB.prepare("UPDATE customers SET password_hash = ?2 WHERE id = ?1").bind(customer.id, await hashPassword(String(body.password))).run();
+    // The link was opened from the account's inbox, so the email is now verified.
+    await env.DB.prepare("UPDATE customers SET password_hash = ?2, email_verified = 1 WHERE id = ?1").bind(customer.id, await hashPassword(String(body.password))).run();
+    await linkPastVisits(env, customer.id, "", customer.email);
     await destroySubjectSessions(env.DB, "customer", customer.id); // sign out everywhere else
     await audit(env.DB, { actor: { type: "customer", id: customer.id, name: customer.name }, action: "customer.password_reset" });
     const { token, maxAge } = await createSession(env.DB, { subjectType: "customer", subjectId: customer.id, request });
@@ -186,12 +202,17 @@ export async function customerRoutes(parts, request, env, ctx) {
       const settings = await getSettings(env.DB);
       const today = todayIn(settings.timezone);
       const [bookings, orders, offers] = await Promise.all([
+        // Only records linked to this account, or guest records made with this
+        // account's email once that email is verified. Never by phone: the phone
+        // number is not verified and anyone can type someone else's.
         env.DB.prepare(`SELECT id, service, price_cents, deposit_cents, date, time, status, notes FROM bookings
-                        WHERE customer_id = ?1 OR (phone <> '' AND phone = ?2) ORDER BY date DESC, time DESC LIMIT 50`)
-          .bind(me.id, me.phone || "~none~").all(),
+                        WHERE customer_id = ?1 OR (?3 = 1 AND customer_id IS NULL AND email <> '' AND email = ?2)
+                        ORDER BY date DESC, time DESC LIMIT 50`)
+          .bind(me.id, verifiedEmail(me), me.email_verified ? 1 : 0).all(),
         env.DB.prepare(`SELECT id, total_cents, status, fulfilment, date, created_at FROM orders
-                        WHERE customer_id = ?1 OR (phone <> '' AND phone = ?2) ORDER BY created_at DESC LIMIT 50`)
-          .bind(me.id, me.phone || "~none~").all(),
+                        WHERE customer_id = ?1 OR (?3 = 1 AND customer_id IS NULL AND email <> '' AND email = ?2)
+                        ORDER BY created_at DESC LIMIT 50`)
+          .bind(me.id, verifiedEmail(me), me.email_verified ? 1 : 0).all(),
         env.DB.prepare(`SELECT id, title, detail, discount_pct, code, ends_on FROM offers
                         WHERE active = 1 AND (starts_on IS NULL OR starts_on <= ?1) AND (ends_on IS NULL OR ends_on >= ?1)
                           AND audience IN ('all', ?2) ORDER BY created_at DESC LIMIT 10`)
@@ -218,10 +239,12 @@ export async function customerRoutes(parts, request, env, ctx) {
   return null;
 }
 
+const verifiedEmail = (c) => (c.email_verified && c.email ? c.email : "~none~");
 const int0 = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 const safePicture = (url) => (/^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(url || "") ? url : "");
 
-// A client who booked by phone before making an account gets that history attached.
+// A client who booked as a guest before making an account gets that history
+// attached. Call it only with an email (or phone) that has been verified.
 async function linkPastVisits(env, customerId, phone, email) {
   if (!phone && !email) return;
   await env.DB.batch([
