@@ -108,7 +108,7 @@ async function serveStoredFile(key, request, env, ctx) {
     const row = await env.DB.prepare("SELECT published, consent FROM gallery WHERE img_key = ?1").bind(key).first();
     if (row?.published && row?.consent) return serveFile(env.FILES, key);
     const viewer = await currentStaff(request, env);
-    if (!viewer || !can(viewer, "gallery.view")) return fail(404, "Not found");
+    if (!viewer || viewer.must_change || !can(viewer, "gallery.view")) return fail(404, "Not found");
     return serveFile(env.FILES, key);
   }
 
@@ -117,6 +117,7 @@ async function serveStoredFile(key, request, env, ctx) {
 
   const staff = await currentStaff(request, env);
   if (!staff) return fail(401, "Sign in to open this file.");
+  if (staff.must_change) return fail(403, "Choose your own password first: you are still using a temporary password.");
   if (!can(staff, needed)) return fail(403, "Your account does not have access to that file.");
   return serveFile(env.FILES, key);
 }

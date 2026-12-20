@@ -10,6 +10,7 @@ import { toCents, fromCents, priceFromCost, marginAfterVat, email, phoneDigits, 
 import { postJournal, moveStock, profitAndLoss } from "../src/lib/books.js";
 import { signinRoutes } from "../src/routes/signin.js";
 import { customerRoutes } from "../src/routes/customer.js";
+import { requireStaff } from "../src/routes/staff.js";
 import { fakeDb, ran } from "./fake-db.mjs";
 
 /* ---------------------------------------------------------------- passwords */
@@ -411,3 +412,11 @@ test("the client portal never lists other people's visits by phone number", asyn
   }
 });
 
+test("staff still on a temporary password are refused by the staff API", async () => {
+  const db = fakeDb({ rows: {
+    "FROM sessions WHERE id": { id: "s2", subject_type: "staff", subject_id: "emp_9", ua_hash: null, two_factor_ok: 0 },
+    "FROM employees WHERE id": { id: "emp_9", name: "New Starter", email: "new@twinslocsarena.com", department: "employee", role: "loctician", status: "active", must_change: 1, totp_enabled: 0 },
+  } });
+  const req = new Request("https://x.test/api/ops/dashboard", { headers: { cookie: "__Host-tla_staff=abc" } });
+  await assert.rejects(requireStaff(req, { DB: db }), (err) => err.status === 403 && /password/i.test(err.message));
+});
