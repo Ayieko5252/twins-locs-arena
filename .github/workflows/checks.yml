@@ -1,0 +1,66 @@
+# Checks that run on every pull request and push to develop (staging) and
+# main (production). They do not deploy anything: the Cloudflare Worker is
+# still deployed with `npm run deploy` from cf/.
+name: checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    name: Cloudflare app (cf/)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # cf/ has no package-lock.json yet, and the tests need no packages
+      # (they use node:test and a fake database), so nothing is installed.
+      - name: Tests
+        run: npm test
+      - name: Syntax check
+        run: |
+          set -e
+          find src scripts -name '*.js' -o -name '*.mjs' | while read -r f; do
+            node --check "$f"
+          done
+
+  legacy:
+    name: Legacy Netlify app (root)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: |
+          set -e
+          git ls-files 'netlify/*.js' 'netlify/*.mjs' sw.js | while read -r f; do
+            node --check "$f"
+          done
+      # Uses package-lock.json only; nothing is installed.
+      - name: Dependency audit (fails on critical)
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Dependency audit (high, report only)
+        run: npm audit --omit=dev --audit-level=high || true
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -28,6 +28,13 @@ export async function requireStaff(request, env) {
     err.status = 401;
     throw err;
   }
+  // Someone still on a temporary/starter password may only change it (and sign
+  // out). Those routes use currentStaff directly, not requireStaff.
+  if (staff.must_change) {
+    const err = new Error("Choose your own password first: you are still using a temporary password.");
+    err.status = 403;
+    throw err;
+  }
   return staff;
 }
 

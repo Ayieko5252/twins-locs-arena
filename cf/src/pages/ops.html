@@ -724,6 +724,7 @@ function promptPasswordChange() {
       await api("staff/password", { method: "POST", body: { currentPassword: val(fd, "current"), password: val(fd, "password") } });
       S.me.mustChange = false;
       toast("Password changed. Use it next time you sign in.");
+      go(S.section); // the hub refused data until now, so load this page again
       if (!S.me.termsAccepted) setTimeout(promptTerms, 600);
     } });
 }
